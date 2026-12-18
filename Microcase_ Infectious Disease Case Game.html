@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Microcase: Infectious Disease Case Game</title>
+<meta name="claude:search" content="A text-answer revision game for infectious diseases and clinical microbiology, set in Australia, with a pixel-art doctor who reacts to your answers. Read a short patient case, type the organism, drug or test, and get instant feedback. The answer checker forgives typos, British and American spellings and common abbreviations. Similar to a case-based quiz or flashcards for medical students.">
+<style>
+:root{--bg:#f4f3f8;--fg:#1d1a2b;--mut:#615c78;--card:#fff;--bd:#d8d4e6;--ac:#4a2c8f;--on:#fff;--ok:#1b7a4b;--bad:#c2255c;--wa:#a15c07;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#15121f;--fg:#ece9f6;--mut:#a49fbd;--card:#1f1b2e;--bd:#382f52;--ac:#b79cff;--on:#1a1030;--ok:#5fd39a;--bad:#ff7aa8;--wa:#f0b45b;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#15121f;--fg:#ece9f6;--mut:#a49fbd;--card:#1f1b2e;--bd:#382f52;--ac:#b79cff;--on:#1a1030;--ok:#5fd39a;--bad:#ff7aa8;--wa:#f0b45b;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+[hidden]{display:none!important}
+.wrap{max-width:660px;margin:0 auto;padding:24px 16px 48px}
+h1{font:700 2rem/1.1 "Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;margin:0 0 4px;color:var(--ac)}
+.sub,.mut,.note{color:var(--mut)}.sub{margin:0 0 24px}.note{font-size:.9rem}
+label{display:block;font-weight:600;margin:16px 0 6px}
+select,input{font:inherit;width:100%;box-sizing:border-box;padding:11px 12px;border-radius:8px;border:1px solid var(--bd);background:var(--card);color:var(--fg)}
+button{font:inherit;font-weight:600;padding:11px 18px;border-radius:8px;border:1px solid var(--ac);background:var(--ac);color:var(--on);cursor:pointer}
+button.g{background:transparent;color:var(--ac)}button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
+#start{margin:20px 0 12px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+#dots{display:flex;gap:6px}#dots i{width:12px;height:12px;border-radius:50%;border:2px solid var(--bd)}
+#dots i.cur{border-color:var(--ac)}#dots i.ok{background:var(--ac);border-color:var(--ac)}#dots i.no{background:var(--bad);border-color:var(--bad)}
+.st{display:flex;gap:16px;font-size:.95rem}
+.case{background:var(--card);border:1px solid var(--bd);border-left:6px solid var(--ac);border-radius:6px;padding:16px 18px;margin:8px 0 16px}
+#cat2{font-size:.9rem;margin-bottom:6px}
+#vig{margin:0;font:1.15rem/1.65 "Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row input{flex:1;min-width:0}
+#fb{min-height:1.6em;margin:14px 0;font-weight:600}.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--wa)}
+#res{font:700 2.6rem/1.1 "Iowan Old Style",Georgia,serif;color:var(--ac);margin:8px 0}
+#miss{padding-left:20px}#miss li{margin:6px 0}
+.stage{display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;margin:8px 0 16px}
+.stage .case{flex:1;min-width:240px;margin:0}
+#doc{width:120px;height:120px;image-rendering:pixelated;flex:none}
+#doc.happy{animation:hop .5s 2}@keyframes hop{50%{transform:translateY(-10px)}}
+@media(prefers-reduced-motion:reduce){#doc.happy{animation:none}}
+.chk{display:flex;gap:8px;align-items:center;font-weight:400;margin:0 0 12px}.chk input{width:auto}
+#dev{margin-top:24px;border-top:2px solid var(--ac);padding-top:12px}
+.dq{border-top:1px solid var(--bd);padding:12px 0}.dq input{margin-top:8px}
+.tag{font-size:.85rem;color:var(--mut)}.tag.ok{color:var(--ok)}.tag.warn{color:var(--wa)}.tag.bad{color:var(--bad)}
+.alias{display:inline-block;border:1px solid var(--bd);border-radius:4px;padding:0 6px;margin:2px 4px 2px 0;font-size:.9rem}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Microcase</h1>
+<p class="sub">Read the case, then type the organism, drug or test.</p>
+
+<section id="menu">
+<p id="info"></p>
+<label for="cat">Topic</label>
+<select id="cat"></select>
+<button id="start">Start round</button>
+<label class="chk"><input type="checkbox" id="devt"> Developer mode (show every case and accepted answer)</label>
+<p class="note">Each round has 10 cases. A correct first try scores 10 points, a second try scores 5, and a hint costs 3. Typos, British or American spellings and abbreviations such as S aureus or C diff are accepted.</p>
+<p class="note">For education only. Not medical advice.</p>
+</section>
+
+<section id="dev" hidden>
+<h2>Developer mode</h2>
+<div class="row"><input id="dq" placeholder="Filter by topic, case text or answer" aria-label="Filter cases"><span id="dn" class="mut"></span></div>
+<div id="dl"></div>
+</section>
+
+<section id="game" hidden>
+<div class="top"><div id="dots" aria-hidden="true"></div><div class="st"><span>Score <b id="sc">0</b></span><span>Streak <b id="sk">0</b></span></div></div>
+<p id="prog" class="mut"></p>
+<div class="stage"><canvas id="doc" width="20" height="20" role="img" aria-label="Doctor thinking"></canvas><article class="case"><div id="cat2" class="mut"></div><p id="vig"></p></article></div>
+<div class="row"><input id="ans" type="text" placeholder="Your answer" aria-label="Your answer" autocomplete="off" autocapitalize="off" spellcheck="false"><button id="go">Submit answer</button></div>
+<p id="fb" role="status" aria-live="polite"></p>
+<p id="acc" class="note" hidden></p>
+<div class="row"><button id="hint" class="g">Hint (−3 points)</button><button id="skip" class="g">Skip</button><button id="next" hidden>Next case</button></div>
+</section>
+
+<section id="end" hidden>
+<h2>Round complete</h2>
+<div id="res"></div>
+<p id="verdict"></p>
+<div id="missbox" hidden><p><b>Review these cases</b></p><ul id="miss"></ul></div>
+<button id="again">Play again</button>
+</section>
+</div>
+
+<script>
+const D={
+Bacteria:[
+"20-year-old resident of a Brisbane university college with fever, headache, neck stiffness and a non-blanching petechial rash. CSF shows Gram-negative diplococci. Organism?#Neisseria meningitidis|meningococcus",
+"24-year-old Sydney man with purulent urethral discharge. Gram stain shows intracellular Gram-negative diplococci. Organism?#Neisseria gonorrhoeae|gonococcus|GC",
+"68-year-old Adelaide retiree with lobar pneumonia and rusty sputum: lancet-shaped Gram-positive diplococci, optochin sensitive, bile soluble. Organism?#Streptococcus pneumoniae|pneumococcus",
+"8-year-old in a remote Northern Territory community with pharyngitis, sandpaper rash and strawberry tongue. Throat swab grows beta-haemolytic, bacitracin-sensitive cocci in chains. Organism?#Streptococcus pyogenes|Group A Streptococcus|GAS",
+"Neonate born in Perth with early-onset meningitis; mother was not screened in pregnancy. Gram-positive cocci in chains, CAMP test positive, hippurate positive. Organism?#Streptococcus agalactiae|Group B Streptococcus|GBS",
+"Diabetic patient in Cairns with a skin abscess; Gram-positive cocci in clusters, catalase and coagulase positive. Organism?#Staphylococcus aureus",
+"Young sexually active woman in Hobart with cystitis; Gram-positive cocci in clusters, coagulase negative, novobiocin resistant. Organism?#Staphylococcus saprophyticus",
+"Melbourne patient with a prosthetic hip infection and biofilm; coagulase-negative cocci that are novobiocin sensitive. Organism?#Staphylococcus epidermidis",
+"Dental extraction in a Canberra patient with a damaged heart valve, followed by subacute endocarditis. Alpha-haemolytic, optochin-resistant cocci. Organism?#Viridans streptococci|Viridans streptococcus|Streptococcus mutans|Streptococcus sanguinis|Streptococcus mitis",
+"Sydney hospital patient with a vancomycin-resistant bloodstream infection; catalase-negative cocci, bile-esculin positive, grow in 6.5% NaCl, PYR positive. Genus?#Enterococcus|Enterococcus faecium|Enterococcus faecalis|VRE",
+"Pregnant woman in Sydney who ate pre-cut rockmelon is febrile; her baby later develops meningitis. Gram-positive rods with tumbling motility, grow at 4 °C. Organism?#Listeria monocytogenes|Listeria",
+"Farmer in the New South Wales anthrax belt who skinned a dead cow has a painless black eschar on the forearm; large Gram-positive spore-forming rods, medusa-head colonies. Organism?#Bacillus anthracis|anthrax",
+"Vomiting two hours after eating reheated takeaway fried rice in Perth. Organism?#Bacillus cereus",
+"Melbourne inpatient on clindamycin develops watery diarrhoea; colonoscopy shows pseudomembranes. Organism?#Clostridioides difficile|Clostridium difficile|C diff|CDI",
+"Child on a rural Victorian farm with a deep puncture wound develops trismus, risus sardonicus and opisthotonus. Organism?#Clostridium tetani|tetanus",
+"Infant in Adelaide fed honey: constipation, weak cry, poor suck and descending flaccid paralysis. Organism?#Clostridium botulinum|botulism",
+"Crush injury on a Queensland cane farm with crepitus, foul discharge and rapid myonecrosis; Gram-positive rods with a double zone of haemolysis. Organism?#Clostridium perfringens",
+"Unvaccinated child in Darwin with sore throat, grey pseudomembrane and bull neck; Albert stain shows Gram-positive club-shaped rods. Organism?#Corynebacterium diphtheriae|diphtheria",
+"Gardener in Tasmania with pneumonia, diarrhoea, confusion and hyponatraemia after handling potting mix; urine antigen negative, PCR positive. Organism?#Legionella longbeachae|Legionella|Legionnaires disease",
+"Perth university student with gradual dry cough and patchy infiltrates; cold agglutinins, no cell wall, no response to beta-lactams. Organism?#Mycoplasma pneumoniae",
+"Unimmunised infant in Brisbane with coughing paroxysms ending in an inspiratory whoop and marked lymphocytosis. Organism?#Bordetella pertussis|pertussis|whooping cough",
+"Alcoholic man in Darwin with currant-jelly sputum and cavitating upper lobe pneumonia; mucoid, lactose-fermenting, encapsulated Gram-negative rod. Organism?#Klebsiella pneumoniae|Klebsiella",
+"Burns unit patient in Sydney with green pus smelling of grapes; oxidase-positive, non-lactose-fermenting Gram-negative rod. Organism?#Pseudomonas aeruginosa|Pseudomonas",
+"Woman in Melbourne with cystitis; lactose-fermenting Gram-negative rod with a green metallic sheen on EMB agar. Most common cause?#Escherichia coli",
+"Child in Adelaide with bloody diarrhoea, then haemolytic uraemic syndrome after eating undercooked mince; sorbitol non-fermenter producing Shiga toxin. Organism?#Escherichia coli O157:H7|E coli O157|EHEC|STEC",
+"Alice Springs daycare toddler with fever and bloody mucoid stool; non-motile, non-lactose-fermenting, H2S negative, very low infectious dose. Organism?#Shigella|Shigella sonnei|Shigella flexneri",
+"Fever and diarrhoea in a Brisbane café cluster after raw-egg aioli; motile, non-lactose-fermenting, H2S-producing Gram-negative rod. Organism?#Salmonella enteritidis|Salmonella|Nontyphoidal Salmonella|Salmonella typhimurium|Salmonella enterica",
+"Melbourne man returning from visiting relatives in India with stepladder fever, rose spots and relative bradycardia. Organism?#Salmonella typhi|Typhoid|Salmonella enterica serovar Typhi",
+"Profuse rice-water stools in a traveller returning from Papua New Guinea; comma-shaped Gram-negative rods forming yellow colonies on TCBS agar. Organism?#Vibrio cholerae|cholera",
+"Epigastric pain and a duodenal ulcer in a Sydney man; urease-positive curved Gram-negative rod on biopsy. Organism?#Helicobacter pylori|H pylori",
+"Bloody diarrhoea in Canberra after a barbecue with undercooked chicken, followed by ascending paralysis; curved oxidase-positive rod growing at 42 °C. Organism?#Campylobacter jejuni|Campylobacter",
+"Man from Papua New Guinea living in Cairns with three months of cough, night sweats, haemoptysis and an upper lobe cavity; acid-fast bacilli on Ziehl-Neelsen stain. Organism?#Mycobacterium tuberculosis|TB|tuberculosis",
+"Man from a remote Northern Territory community with a hypopigmented anaesthetic skin patch and a thickened ulnar nerve; the organism cannot be grown on artificial media. Organism?#Mycobacterium leprae|leprosy|Hansen disease",
+"Painless indurated genital ulcer in a young Perth man; dark-field microscopy shows spirochaetes. Organism?#Treponema pallidum|syphilis",
+"Diabetic farmer in the Top End after monsoonal rain with severe pneumonia and multiple abscesses; oxidase-positive Gram-negative rod with wrinkled colonies, found in soil and surface water. Organism?#Burkholderia pseudomallei|Melioidosis",
+"Sexually active woman in Sydney with cervicitis; obligate intracellular bacterium without peptidoglycan, NAAT positive. Organism?#Chlamydia trachomatis|Chlamydia",
+"Bushwalker in south-east Queensland with fever, headache, a maculopapular rash and an eschar at a tick-bite site. Organism?#Rickettsia australis|Queensland tick typhus|Rickettsia",
+"Abattoir worker in regional Queensland with atypical pneumonia and hepatitis; later culture-negative endocarditis. Organism?#Coxiella burnetii|Q fever",
+"Child in Perth with tender regional lymphadenopathy two weeks after a kitten scratch; Warthin-Starry stain shows bacilli. Organism?#Bartonella henselae|cat scratch disease",
+"Resident of the Mornington Peninsula in Victoria with a painless, undermined skin ulcer on the leg; acid-fast bacilli on smear, and possums are common in the area. Organism?#Mycobacterium ulcerans|Buruli ulcer|Bairnsdale ulcer",
+"Unvaccinated child in Alice Springs with drooling, stridor and a cherry-red epiglottis; Gram-negative coccobacilli needing factors X and V. Organism?#Haemophilus influenzae|Hib",
+"Catheterised aged-care resident with alkaline urine and struvite stones; swarming motility, urease positive. Organism?#Proteus mirabilis|Proteus",
+"Banana farmer in north Queensland after floods with fever, jaundice, conjunctival suffusion and acute kidney injury. Organism?#Leptospira interrogans|Leptospira|Weil disease",
+"Woman at a Melbourne sexual health clinic with thin grey discharge and fishy odour after KOH, vaginal pH above 4.5 and clue cells. Organism?#Gardnerella vaginalis|Gardnerella"
+],
+Viruses:[
+"Young Sydney man with weight loss, oral thrush and a CD4 count of 120; fourth-generation Ag/Ab test positive. Virus?#HIV|HIV 1|Human immunodeficiency virus",
+"Adelaide teenager with fever, exudative pharyngitis, posterior cervical lymphadenopathy and atypical lymphocytes; Monospot positive. Virus?#Epstein-Barr virus|EBV|HHV 4",
+"Unvaccinated 72-year-old Hobart woman with a painful unilateral vesicular rash in a T6 dermatomal band. Virus?#Varicella zoster virus|VZV|HHV 3|Herpes zoster|Shingles",
+"Renal transplant recipient in Melbourne with colitis; biopsy shows large cells with owl-eye intranuclear inclusions. Virus?#Cytomegalovirus|CMV|HHV 5",
+"Adult in Brisbane with fever, confusion and seizures; MRI shows temporal lobe changes and CSF PCR is positive. Virus?#Herpes simplex virus|HSV|HSV 1",
+"Unvaccinated child returning to Sydney from Bali with fever, cough, coryza, conjunctivitis and Koplik spots, then a descending maculopapular rash. Virus?#Measles virus|Measles|Rubeola",
+"Infant born in Perth with patent ductus arteriosus, cataracts and sensorineural deafness after a maternal first-trimester rash. Virus?#Rubella virus|Rubella|German measles",
+"30-year-old man from Vietnam living in Melbourne: HBsAg positive, HBeAg positive, anti-HBc IgM positive. Virus?#Hepatitis B virus|HBV|Hepatitis B",
+"Traveller returning from Bali with acute jaundice after eating raw shellfish; anti-HAV IgM positive. Virus?#Hepatitis A virus|HAV|Hepatitis A",
+"Former injecting drug user in Brisbane with chronic transaminitis; anti-HCV and HCV RNA positive. Virus?#Hepatitis C virus|HCV|Hepatitis C",
+"Abrupt fever, myalgia, headache and dry cough in an unvaccinated Melbourne adult in July; haemagglutinin and neuraminidase surface proteins. Virus?#Influenza virus|Influenza|Flu",
+"Infant admitted to a Perth paediatric ward with rhinorrhoea, wheeze and bronchiolitis; multinucleated syncytia in cell culture. Virus?#Respiratory syncytial virus|RSV",
+"Wildlife carer in Queensland bitten by a flying fox months ago, now with hydrophobia and agitation; Negri bodies in the brain. Virus?#Australian bat lyssavirus|ABLV|Lyssavirus|Rabies virus|Rabies",
+"Cruise ship outbreak out of Fremantle with sudden vomiting and watery diarrhoea lasting 48 hours. Virus?#Norovirus|Norwalk virus",
+"Unvaccinated toddler in regional Victoria with profuse watery diarrhoea and dehydration; double-stranded segmented RNA virus. Virus?#Rotavirus",
+"Unvaccinated teenager in Adelaide with parotitis and later orchitis. Virus?#Mumps virus|Mumps",
+"Woman in Melbourne with cervical dysplasia; her cervical screening test detects high-risk types 16 and 18 and cytology shows koilocytes. Virus?#Human papillomavirus|HPV",
+"Child in Canberra with bright red cheeks then a lacy rash; aplastic crisis in patients with sickle cell disease. Virus?#Parvovirus B19|Parvovirus|Erythrovirus|Fifth disease",
+"Traveller returning to Brisbane from Bali with fever, retro-orbital pain, severe myalgia and thrombocytopenia; Aedes mosquito vector. Virus?#Dengue virus|Dengue",
+"Patient in Sydney with fever, cough and loss of smell; RT-PCR positive; spike protein is the vaccine target. Virus?#SARS-CoV-2|COVID-19|Coronavirus",
+"Woman in coastal Queensland with fever, a maculopapular rash and symmetrical small-joint polyarthralgia after mosquito bites. Virus?#Ross River virus|RRV"
+],
+Fungi:[
+"Infant in Adelaide with white plaques on the buccal mucosa; budding yeast with pseudohyphae, germ-tube positive. Organism?#Candida albicans|Candida",
+"AIDS patient in Sydney with headache; CSF India ink shows encapsulated budding yeast and a high CrAg titre. Organism?#Cryptococcus neoformans|Cryptococcus",
+"Neutropenic leukaemia patient in Melbourne with pulmonary nodules and a halo sign; septate hyphae branching at acute angles. Organism?#Aspergillus fumigatus|Aspergillus",
+"Advanced HIV in Brisbane with dry cough, hypoxia, bilateral ground-glass opacities and raised LDH; silver stain shows cysts. Organism?#Pneumocystis jirovecii|Pneumocystis|PCP|PJP",
+"Ketoacidotic diabetic in Perth with facial pain and a black necrotic nasal eschar; broad ribbon-like non-septate hyphae. Organism?#Mucorales|Mucor|Rhizopus|Mucormycosis",
+"Previously well man in the Northern Territory who clears eucalyptus trees has headache and a lung mass; encapsulated yeast with a mucoid capsule. Organism?#Cryptococcus gattii|Cryptococcus",
+"Footballer in Brisbane with itchy, peeling, macerated skin between the toes; KOH shows branching septate hyphae. Organism?#Trichophyton rubrum|Trichophyton|Tinea pedis|Dermatophyte",
+"Teenager pulled from a New South Wales farm dam after near-drowning develops a brain abscess; septate hyphae resistant to amphotericin B. Organism?#Scedosporium apiospermum|Scedosporium aurantiacum|Scedosporium|Pseudallescheria boydii",
+"Teenager in Perth with hypopigmented scaly patches on the upper trunk; KOH preparation shows spaghetti and meatballs. Organism?#Malassezia furfur|Malassezia"
+],
+Parasites:[
+"Traveller returning to Brisbane from Papua New Guinea with cyclical fevers and severe anaemia; blood film shows multiple ring forms and banana-shaped gametocytes. Organism?#Plasmodium falciparum|Falciparum",
+"Blue Mountains hiker who drank creek water has foul greasy diarrhoea and bloating; pear-shaped flagellated trophozoites. Organism?#Giardia lamblia|Giardia|Giardia duodenalis",
+"Traveller returning to Melbourne from India with bloody diarrhoea and an anchovy-paste liver abscess; flask-shaped colonic ulcers. Organism?#Entamoeba histolytica",
+"Sydney public swimming pool outbreak of watery diarrhoea; acid-fast oocysts in stool, severe in AIDS. Organism?#Cryptosporidium|Cryptosporidium parvum",
+"Cat owner in Melbourne with HIV, CD4 40, headache and multiple ring-enhancing brain lesions. Organism?#Toxoplasma gondii|Toxoplasma",
+"Woman in Alice Springs with frothy yellow-green discharge, a strawberry cervix and motile flagellated protozoa on wet mount. Organism?#Trichomonas vaginalis|Trichomonas",
+"Man who migrated from rural Bolivia to Sydney with dilated cardiomyopathy and megacolon; kissing-bug exposure. Organism?#Trypanosoma cruzi|Chagas disease",
+"Seizures and multiple cystic brain lesions containing a scolex in a man from Timor-Leste now living in Darwin who has eaten undercooked pork. Organism?#Taenia solium|Neurocysticercosis|Cysticercosis",
+"Man from a remote Northern Territory community on high-dose steroids with hyperinfection syndrome and larva currens. Organism?#Strongyloides stercoralis|Strongyloides",
+"Australian backpacker who swam in Lake Malawi develops terminal haematuria; later bladder squamous cell carcinoma. Organism?#Schistosoma haematobium|Schistosoma",
+"Child in Hobart with nocturnal perianal itching; sticky-tape test shows D-shaped eggs. Organism?#Enterobius vermicularis|Pinworm|Threadworm"
+],
+"Treatment & tests":[
+"Primary syphilis in a non-allergic adult at a Sydney sexual health clinic. Treatment?#Benzathine benzylpenicillin|Bicillin|Benzathine penicillin|Penicillin G benzathine|Penicillin G|Penicillin",
+"Brisbane inpatient with community-onset MRSA bacteraemia: first-line intravenous drug?#Vancomycin",
+"Adult in a Perth emergency department with suspected pneumococcal meningitis: which corticosteroid is given with or before the first antibiotic dose?#Dexamethasone",
+"Sydney patient with cryptococcal meningitis: induction therapy includes which polyene antifungal?#Amphotericin B|Liposomal amphotericin|Amphotericin",
+"Drug of choice for Pneumocystis jirovecii pneumonia in an HIV patient in Melbourne?#Co-trimoxazole|Cotrimoxazole|Trimethoprim-sulfamethoxazole|TMP-SMX|Bactrim|Septrin",
+"Empirical intravenous antiviral for suspected HSV encephalitis in a Brisbane emergency department?#Aciclovir|Acyclovir",
+"Severe falciparum malaria in a traveller back from Papua New Guinea: first-line parenteral drug?#Artesunate|IV artesunate",
+"Pregnant Sydney woman with Listeria meningitis: which penicillin must be added because cephalosporins are inactive?#Ampicillin",
+"Uncomplicated acute otitis media in a child seen by an Australian GP: first-line oral antibiotic?#Amoxicillin",
+"Australian TB clinic: which first-line anti-TB drug causes optic neuritis and red-green colour blindness?#Ethambutol",
+"Cairns TB clinic: which anti-TB drug turns urine orange and induces cytochrome P450?#Rifampicin|Rifampin",
+"First-line treatment for a first episode of non-severe Clostridioides difficile infection in an Australian hospital?#Fidaxomicin|Vancomycin|Oral vancomycin",
+"Single intramuscular dose treatment for uncomplicated gonorrhoea at an Australian sexual health clinic?#Ceftriaxone",
+"Sydney laboratory: stain applied to CSF to show encapsulated Cryptococcus?#India ink",
+"Brisbane microbiology bench: quick test that is positive for Staphylococcus and negative for Streptococcus?#Catalase",
+"Chemoprophylaxis option for close contacts of a case of meningococcal meningitis, as advised by an Australian public health unit?#Ciprofloxacin|Rifampicin|Rifampin|Ceftriaxone",
+"Perth emergency department: which investigation should be taken before antibiotics in suspected sepsis, provided it does not cause delay?#Blood cultures|Blood culture",
+"Standard laboratory investigation for diagnosing malaria in a traveller back from Papua New Guinea?#Thick and thin blood film|Blood film|Blood smear|Peripheral blood smear",
+"Septic Melbourne patient with ESBL-producing Escherichia coli bacteraemia: which antibiotic class is preferred?#Carbapenem|Meropenem|Ertapenem|Imipenem"
+]
+};
+
+/* ---------- Typo-tolerant answer checker ---------- */
+const FILL=new Set("the an is it its this that of due to by with likely probably most caused cause causes infection infections infected organism bacteria bacterium bacterial virus viral disease diagnosis answer think maybe possibly would be give use start treat treatment for or and i test".split(" "));
+const SYN={staph:"staphylococcus",strep:"streptococcus"};
+// lower-case, strip accents and apostrophes, merge UK/US spellings (ae/oe to e), split letters from digits
+const norm=s=>s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[’'`]/g,"").replace(/ae|oe/g,"e").replace(/[^a-z0-9]+/g," ").replace(/([a-z])(\d)/g,"$1 $2").replace(/(\d)([a-z])/g,"$1 $2").trim();
+const toks=s=>{const n=norm(s).split(" ").filter(Boolean),f=n.filter(t=>!FILL.has(t));return(f.length?f:n).map(t=>SYN[t]||t)};
+// Damerau-Levenshtein distance (swapped letters count as one typo)
+function ed(a,b){const m=a.length,n=b.length,d=[];for(let i=0;i<=m;i++)d[i]=[i];for(let j=1;j<=n;j++)d[0][j]=j;
+ for(let i=1;i<=m;i++)for(let j=1;j<=n;j++){d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]==b[j-1]?0:1));
+  if(i>1&&j>1&&a[i-1]==b[j-2]&&a[i-2]==b[j-1])d[i][j]=Math.min(d[i][j],d[i-2][j-2]+1)}return d[m][n]}
+const lim=n=>n<4?0:n<8?1:2; // short words must be exact so Hepatitis B and C stay different
+// does user word u match answer word t? exact, genus initial (S aureus), long prefix, or small typo
+const tm=(u,t,first)=>u==t||(first&&u.length==1&&t.length>3&&t[0]==u)||(u.length>=5&&t.startsWith(u)&&u.length>=.6*t.length)||ed(u,t)<=lim(t.length);
+
+const Q=[],EX={};
+for(const c in D)D[c].forEach(s=>{const i=s.lastIndexOf("#"),al=s.slice(i+1).split("|"),q={id:Q.length,c,v:s.slice(0,i),ans:al[0],al:al.map(x=>({raw:x,t:toks(x)}))};
+ q.al.forEach(a=>{const k=a.t.join(" ");(EX[k]=EX[k]||new Set()).add(q.id)});Q.push(q)});
+
+function check(inp,q){
+ if(!norm(inp))return{};
+ const base=toks(inp);let ok=false,best=0;
+ for(const a of q.al){
+  const at=a.t,ut=at.includes("a")?base:base.filter(t=>t!="a");
+  if(!ut.length)continue;
+  const used=[];let m=0;
+  at.forEach((t,i)=>{const k=ut.findIndex((u,j)=>!used[j]&&tm(u,t,i==0&&at.length>1));if(k>=0){used[k]=1;m++}});
+  let hit=m==at.length&&ut.length-m<=(at.length>1?1:0); // every answer word found, at most one filler word
+  if(!hit&&ut.length<at.length){const j=ut.join(""),k=at.join("");hit=j==k||(j.length>=8&&at.every(t=>t.length>3)&&ed(j,k)<=lim(k.length))} // missing spaces: ecoli
+  if(hit)ok=true;else if(at.length>1)best=Math.max(best,m/at.length);
+ }
+ // a typo that lands exactly on a different case's answer (rubeola vs rubella) is not accepted
+ if(ok){const e=EX[base.join(" ")];if(e&&!e.has(q.id))return{close:true}}
+ return{ok,close:!ok&&best>=.5};
+}
+
+/* ---------- Game ---------- */
+const $=id=>document.getElementById(id);
+const shuf=a=>{a=[...a];for(let i=a.length;i;){const j=Math.random()*i--|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+let S={};
+$("info").textContent=Q.length+" Australian cases across bacteria, viruses, fungi, parasites, and treatment and diagnostics.";
+const sel=$("cat");[["All","All topics ("+Q.length+")"],...Object.keys(D).map(c=>[c,c+" ("+D[c].length+")"])].forEach(([v,t])=>{const o=document.createElement("option");o.value=v;o.textContent=t;sel.appendChild(o)});
+let devOn=false;const show=id=>{["menu","game","end"].forEach(x=>$(x).hidden=x!=id);$("dev").hidden=!(devOn&&id=="menu")};
+const fb=(c,m)=>{$("fb").className=c;$("fb").textContent=m};
+function stats(){$("sc").textContent=S.score;$("sk").textContent=S.streak;
+ $("dots").innerHTML="";S.deck.forEach((_,i)=>{const d=document.createElement("i");d.className=S.res[i]||(i==S.i?"cur":"");$("dots").appendChild(d)})}
+function start(){const c=sel.value,pool=Q.filter(q=>c=="All"||q.c==c);
+ S={deck:shuf(pool).slice(0,10),i:0,score:0,streak:0,miss:[],res:[]};show("game");nextQ()}
+function nextQ(){if(S.i>=S.deck.length)return finish();
+ const q=S.q=S.deck[S.i];S.tries=0;S.hint=false;S.done=false;
+ $("prog").textContent="Case "+(S.i+1)+" of "+S.deck.length;$("cat2").textContent=q.c;$("vig").textContent=q.v;
+ $("ans").value="";$("ans").disabled=false;$("go").hidden=false;$("next").hidden=true;$("hint").disabled=$("skip").disabled=false;
+ fb("","");pose("think");acc();stats();$("ans").focus()}
+function endQ(cls,msg,res){S.done=true;S.res[S.i]=res;fb(cls,msg);pose(res=="ok"?"happy":"sad");$("ans").disabled=true;$("go").hidden=true;$("hint").disabled=$("skip").disabled=true;
+ $("next").hidden=false;$("next").textContent=S.i>=S.deck.length-1?"See results":"Next case";stats()}
+function submit(){
+ if(S.done)return;const v=$("ans").value.trim();if(!v)return;
+ const r=check(v,S.q);
+ if(r.ok){const pts=Math.max(1,(S.tries?5:10)-(S.hint?3:0));S.score+=pts;S.streak++;
+  const exact=S.q.al.some(a=>a.t.join(" ")==toks(v).join(" "));
+  endQ("ok","Correct! +"+pts+" points."+(exact?"":" Accepted as a close match. Full answer: "+S.q.ans+"."),"ok")}
+ else if(++S.tries>=2){S.streak=0;S.miss.push(S.q);endQ("bad","Not quite. The answer is "+S.q.ans+".","no")}
+ else{S.streak=0;pose(r.close?"think":"sad");fb(r.close?"warn":"bad",r.close?"Close. You’re on the right track, so check the details and try again.":"Not quite. You have one more try, and a hint is available.");$("ans").select();stats()}
+}
+function finish(){show("end");const n=S.deck.length,p=S.score/(n*10);
+ $("res").textContent=S.score+" / "+n*10;
+ $("verdict").textContent=p>=.85?"Excellent work. Your recall is strong.":p>=.6?"Solid round. Review the missed cases below.":"Keep practising. Replay this topic to build recall.";
+ $("missbox").hidden=!S.miss.length;$("miss").innerHTML="";
+ S.miss.forEach(q=>{const li=document.createElement("li");li.textContent=q.v.split(/[;:.]/)[0]+". Answer: "+q.ans;$("miss").appendChild(li)})}
+
+$("start").onclick=start;$("again").onclick=()=>show("menu");$("go").onclick=submit;
+$("next").onclick=()=>{S.i++;nextQ()};
+$("skip").onclick=()=>{if(!S.done){S.streak=0;S.miss.push(S.q);endQ("bad","Skipped. The answer is "+S.q.ans+".","no")}};
+$("hint").onclick=()=>{if(S.done)return;S.hint=true;fb("warn","Hint: "+S.q.ans.split(" ").map(w=>w[0]+"·".repeat(w.length-1)).join(" "));$("ans").focus()};
+$("ans").onkeydown=e=>{if(e.key=="Enter")submit()};
+$("ans").oninput=()=>{if(!S.done&&S.pose=="sad")pose("think")};
+
+/* ---------- Pixel doctor (20x20 sprite, drawn from text rows) ---------- */
+const PAL={h:"#4a3426",s:"#f1c27d",k:"#1d1a2b",w:"#ffffff",b:"#3a7bd5",t:"#6b7488",p:"#2d3a5a",o:"#1d1a2b",r:"#ef6f91",y:"#f6c33b",u:"#5ec8ff",g:"#b9bfcc"};
+const BASE=["....hhhhhhhh........","...hhhhhhhhhh.......","...hhsssssshh.......","...hssssssssh.......","...hskssssksh.......","...hssssssssh.......","....kssssssk........","......kssk..........","...kwwwbbwwwk.......","...kwtwbbwtwk.......","...kwwtwwtwwk.......","...kwwwttwwwk.......","...kwwwwwwwwk.......","...kwwwwwwwwk.......","...kwwwwwwwwk.......","...kkkkkkkkkk.......","....pppppppp........","....ppp..ppp........","....ppp..ppp........","...oooo..oooo......."];
+const dn=c=>{const o=[];for(let r=9;r<14;r++)o.push([r,".".repeat(c)+"w".padEnd(20-c,".")]);o.push([14,".".repeat(c)+"s".padEnd(20-c,".")]);return o};
+const POSE={
+ think:{t:"Doctor thinking",f:{3:"...hskksskksh.......",5:"...hssskksssh......."},o:[[0,"...............yyy.."],[1,".................y.."],[2,"................y..."],[4,"................y..."],[6,"............s......."],[7,"............sw......"],[8,".............w......"],[9,".............w......"],[10,".............w......"],...dn(2)]},
+ happy:{t:"Doctor celebrating",f:{5:"...hssksskssh.......",6:"....ksskkssk........"},o:[[0,"................y..."],[1,"...............yyy.."],[2,"................y..."],[3,"..................y."],[4,".................yyy"],[5,"..................y."],[6,"ss............ss...."],[7,".w............w....."],[8,"..w..........w......"]]},
+ sad:{t:"Doctor looking sad",f:{3:"...hssksskssh.......",5:"...hsuskksssh.......",6:"....kskssksk........"},o:[[0,"..............gggg.."],[1,".............gggggg."],[2,"..............u..u.."],[3,".............u..u..."],[4,"..............u..u.."],...dn(2),...dn(13)]}
+};
+function pose(p){S.pose=p;const P=POSE[p],g=BASE.map(r=>[...r]);
+ for(const r in P.f)g[r]=[...P.f[r]];
+ P.o.forEach(([r,s])=>[...s].forEach((c,x)=>{if(c!=".")g[r][x]=c}));
+ const cv=$("doc"),x=cv.getContext("2d");x.clearRect(0,0,20,20);
+ g.forEach((row,y)=>row.forEach((c,i)=>{if(c!="."){x.fillStyle=PAL[c];x.fillRect(i,y,1,1)}}));
+ cv.setAttribute("aria-label",P.t);cv.className=p}
+
+/* ---------- Developer mode ---------- */
+const acc=()=>{const a=$("acc");a.hidden=!devOn;if(devOn)a.textContent="Accepted answers: "+S.q.al.map(x=>x.raw).join("  |  ")};
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+function buildDev(){const L=$("dl");if(L.children.length)return;
+ Q.forEach(q=>{const d=el("div","dq");d.dataset.s=(q.c+" "+q.v+" "+q.al.map(a=>a.raw).join(" ")).toLowerCase();
+  d.append(el("div","tag",q.c+", case "+(q.id+1)),el("div","",q.v),el("b","","Answer: "+q.ans));
+  if(q.al.length>1){const w=el("div");w.append("Also accepted: ");q.al.slice(1).forEach(x=>w.append(el("span","alias",x.raw)));d.append(w)}
+  const t=el("input"),r=el("div","tag");t.placeholder="Test an answer for this case";t.setAttribute("aria-label","Test an answer");
+  t.oninput=()=>{const v=t.value.trim(),c=v?check(v,q):{};r.className="tag "+(c.ok?"ok":c.close?"warn":"bad");r.textContent=!v?"":c.ok?"Accepted":c.close?"Close, but not accepted":"Rejected"};
+  d.append(t,r);L.append(d)});filt()}
+function filt(){const v=$("dq").value.toLowerCase().trim();let n=0;[...$("dl").children].forEach(d=>{const h=v&&!d.dataset.s.includes(v);d.hidden=!!h;if(!h)n++});$("dn").textContent=n+" of "+Q.length+" cases"}
+$("devt").onchange=e=>{devOn=e.target.checked;if(devOn)buildDev();show("menu")};
+$("dq").oninput=filt;
+document.addEventListener("keydown",e=>{if(e.key=="Enter"&&S.q&&S.done&&!$("game").hidden&&e.target.tagName!="BUTTON")$("next").click()});
+</script>
+</body>
+</html>
